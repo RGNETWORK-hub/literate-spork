@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cricket Pro - Final Stable</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;700;900&display=swap');
+        body { font-family: 'Outfit', sans-serif; background: #020617; color: white; margin: 0; }
+        .solid-card { background: #111827; border: 2px solid #1f2937; border-radius: 2.5rem; }
+        .btn-press:active { transform: scale(0.92); }
+        
+        /* COIN ANIMATION */
+        .coin-stage { perspective: 1000px; padding: 40px 0; }
+        .coin { width: 110px; height: 110px; position: relative; transform-style: preserve-3d; transition: transform 3.5s cubic-bezier(0.1, 1, 0.2, 1); margin: auto; }
+        .side { position: absolute; width: 100%; height: 100%; border-radius: 50%; display: flex; align-items: center; justify-content: center; backface-visibility: hidden; font-weight: 900; font-size: 3rem; border: 6px solid #94a3b8; background: linear-gradient(135deg, #f8fafc, #64748b); color: #0f172a; }
+        .tails { transform: rotateY(180deg); background: linear-gradient(135deg, #fbbf24, #b45309); border-color: #78350f; color: #451a03; }
+        .flip-h { transform: rotateY(1800deg) rotateX(360deg); }
+        .flip-t { transform: rotateY(1980deg) rotateX(360deg); }
+
+        #winOverlay { display: none; position: fixed; inset: 0; background: #020617; z-index: 1000; flex-direction: column; align-items: center; justify-content: center; }
+    </style>
+</head>
+<body class="p-4 flex flex-col items-center min-h-screen">
+
+    <section id="s1" class="w-full max-w-md mt-6 solid-card p-8">
+        <h1 class="text-3xl font-900 text-yellow-500 mb-6 italic">Match Setup</h1>
+        <div class="space-y-4">
+            <input type="text" id="t1" placeholder="Team 1" value="TEAM 1" class="w-full bg-slate-900 border-2 border-slate-800 p-4 rounded-2xl font-bold uppercase outline-none focus:border-yellow-500">
+            <input type="text" id="t2" placeholder="Team 2" value="TEAM 2" class="w-full bg-slate-900 border-2 border-slate-800 p-4 rounded-2xl font-bold uppercase outline-none focus:border-yellow-500">
+            <div class="bg-slate-900 p-4 rounded-2xl border-2 border-slate-800 flex justify-between items-center">
+                <span class="text-xs font-bold opacity-50 uppercase">Overs</span>
+                <input type="number" id="ovLimit" value="5" class="bg-transparent text-yellow-500 font-900 text-2xl w-12 text-right outline-none">
+            </div>
+            <button onclick="goToss()" class="btn-press w-full bg-yellow-500 text-black font-900 py-5 rounded-2xl uppercase tracking-widest shadow-xl">Proceed to Toss</button>
+        </div>
+    </section>
+
+    <section id="s2" class="hidden w-full max-w-md mt-6 solid-card p-10 text-center">
+        <h2 id="tossLabel" class="text-yellow-500 font-black text-sm tracking-widest mb-4"></h2>
+        <div class="coin-stage">
+            <div id="coin" class="coin"><div class="side">H</div><div class="side tails">T</div></div>
+        </div>
+        <div id="tossBtns" class="flex gap-4 mt-8">
+            <button onclick="flipCoin('Heads')" class="btn-press flex-1 bg-slate-800 py-4 rounded-2xl font-900 border-2 border-slate-700">HEADS</button>
+            <button onclick="flipCoin('Tails')" class="btn-press flex-1 bg-slate-800 py-4 rounded-2xl font-900 border-2 border-slate-700">TAILS</button>
+        </div>
+        <div id="decisionBox" class="hidden mt-8">
+            <h2 id="winnerName" class="text-xl font-900 mb-6 uppercase text-yellow-500"></h2>
+            <div class="flex gap-4">
+                <button onclick="startMatch('Bat')" class="btn-press flex-1 bg-green-600 py-4 rounded-2xl font-900">BAT</button>
+                <button onclick="startMatch('Bowl')" class="btn-press flex-1 bg-blue-600 py-4 rounded-2xl font-900">BOWL</button>
+            </div>
+        </div>
+    </section>
+
+    <section id="s3" class="hidden w-full max-w-md space-y-4">
+        <div id="targetBar" class="hidden solid-card px-6 py-4 flex justify-between items-center bg-slate-900 border-l-8 border-yellow-500">
+            <div><span class="text-[9px] opacity-40 block uppercase">Target</span><b id="targetVal" class="text-2xl">0</b></div>
+            <p id="liveEq" class="text-yellow-500 font-900 text-sm uppercase italic">Need 0 in 0</p>
+            <div class="text-right"><span class="text-[9px] opacity-40 block uppercase">RRR</span><b id="rrrVal" class="text-2xl">0.0</b></div>
+        </div>
+
+        <div class="solid-card p-8 shadow-2xl">
+            <div class="flex justify-between items-center mb-6">
+                <div>
+                    <h2 id="currTeam" class="text-3xl font-900 uppercase italic">TEAM</h2>
+                    <span id="innTag" class="text-[9px] bg-yellow-500 text-black px-2 py-0.5 rounded font-black">INN 1</span>
+                    <span class="text-[10px] ml-2 opacity-50 font-bold uppercase">CRR: <b id="crrVal" class="text-white">0.0</b></span>
+                </div>
+                <button onclick="toggleCard(true)" class="btn-press bg-slate-800 text-yellow-500 text-[10px] font-black px-4 py-2 rounded-xl border-2 border-slate-700">SCORECARD</button>
+            </div>
+
+            <div class="flex items-end justify-between border-b border-white/5 pb-6">
+                <div class="flex items-baseline gap-2">
+                    <h1 id="runDisp" class="text-[7.5rem] font-900 tracking-tighter leading-none">0</h1>
+                    <span class="text-5xl opacity-10">/</span>
+                    <h1 id="wktDisp" class="text-6xl font-900 text-yellow-500 leading-none">0</h1>
+                </div>
+                <div class="text-right pb-2">
+                    <p class="text-5xl font-900 text-white" id="ovDisp">0.0</p>
+                    <p class="text-[10px] opacity-30 uppercase font-black">Overs</p>
+                </div>
+            </div>
+            
+            <div id="timeline" class="mt-6 flex flex-row-reverse justify-end gap-2 overflow-hidden min-h-[40px] items-center"></div>
+        </div>
+
+        <div id="keypad" class="grid grid-cols-4 gap-3 bg-slate-900 p-4 rounded-[2.5rem]">
+            <button onclick="hit(0)" class="btn-press bg-slate-800 h-16 rounded-2xl font-900 text-xl border-b-4 border-black">0</button>
+            <button onclick="hit(1)" class="btn-press bg-slate-800 h-16 rounded-2xl font-900 text-xl border-b-4 border-black">1</button>
+            <button onclick="hit(2)" class="btn-press bg-slate-800 h-16 rounded-2xl font-900 text-xl border-b-4 border-black">2</button>
+            <button onclick="hit(3)" class="btn-press bg-slate-800 h-16 rounded-2xl font-900 text-xl border-b-4 border-black">3</button>
+            <button onclick="hit(4)" class="btn-press bg-blue-900 text-blue-300 h-16 rounded-2xl font-900 text-3xl border-b-4 border-blue-950">4</button>
+            <button onclick="hit(6)" class="btn-press bg-purple-900 text-purple-300 h-16 rounded-2xl font-900 text-3xl border-b-4 border-purple-950">6</button>
+            <button onclick="wicket()" class="btn-press bg-red-700 col-span-2 rounded-2xl font-900 text-xs tracking-widest uppercase border-b-4 border-red-900">Wicket</button>
+            <button onclick="extra('WD')" class="btn-press bg-slate-800 h-12 rounded-xl text-[10px] font-black">WIDE</button>
+            <button onclick="extra('NB')" class="btn-press bg-slate-800 h-12 rounded-xl text-[10px] font-black">NO BALL</button>
+            <button onclick="undo()" class="btn-press bg-slate-800 col-span-2 h-12 rounded-xl text-[10px] font-black opacity-40">Undo</button>
+        </div>
+
+        <button id="nextBtn" onclick="init2ndInning()" class="hidden btn-press w-full bg-yellow-500 text-black py-6 rounded-3xl font-900 text-xl uppercase shadow-2xl">Start 2nd Inning</button>
+    </section>
+
+    <div id="cardPanel" class="hidden fixed inset-0 bg-[#020617] z-[100] p-6 overflow-y-auto">
+        <div class="max-w-md mx-auto">
+            <div class="flex justify-between items-center mb-8"><h2 class="text-3xl font-900 text-yellow-500 italic">STATS</h2><button onclick="toggleCard(false)" class="text-4xl">×</button></div>
+            <div id="inn2Section" class="hidden mb-10"><h3 class="bg-blue-900/50 p-2 rounded mb-4">2ND INNING: <span id="inn2Name"></span></h3><div id="inn2List" class="space-y-3"></div></div>
+            <div><h3 class="bg-slate-800 p-2 rounded mb-4">1ST INNING: <span id="inn1Name"></span></h3><div id="inn1List" class="space-y-3"></div></div>
+        </div>
+    </div>
+
+    <div id="winOverlay">
+        <h3 class="text-yellow-500 font-black tracking-widest mb-2">MATCH COMPLETED</h3>
+        <h1 id="winTitle" class="text-5xl font-900 text-white uppercase italic text-center px-6 leading-tight mb-8"></h1>
+        <button onclick="location.reload()" class="bg-yellow-500 text-black font-900 px-10 py-5 rounded-full uppercase tracking-widest btn-press">Play New</button>
+    </div>
+
+    <script>
+        let r=0, w=0, b=0, inn=1, mO=5, target=0, wakeLock=null;
+        let t1N="", t2N="", batT="", curOver=[], inn1Data=[], inn2Data=[], inn1T="";
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playS(f, t, d) {
+            const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+            o.connect(g); g.connect(audioCtx.destination);
+            o.type = t; o.frequency.value = f; g.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + d);
+            o.start(); o.stop(audioCtx.currentTime + d);
+        }
+
+        async function lock() { try { if('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch(e){} }
+
+        function goToss() {
+            audioCtx.resume(); lock();
+            t1N = document.getElementById('t1').value || "T1";
+            t2N = document.getElementById('t2').value || "T2";
+            mO = parseFloat(document.getElementById('ovLimit').value);
+            tossW = Math.random() < 0.5 ? t1N : t2N;
+            document.getElementById('tossLabel').innerText = tossW + " TO CALL";
+            document.getElementById('s1').classList.add('hidden');
+            document.getElementById('s2').classList.remove('hidden');
+            playS(600, 'sine', 0.1);
+        }
+
+        function flipCoin(choice) {
+            playS(800, 'sine', 0.05);
+            const coin = document.getElementById('coin');
+            const res = Math.random() < 0.5 ? 'Heads' : 'Tails';
+            coin.className = 'coin ' + (res === 'Heads' ? 'flip-h' : 'flip-t');
+            setTimeout(() => {
+                tossW = (res === choice) ? tossW : (tossW === t1N ? t2N : t1N);
+                document.getElementById('winnerName').innerText = tossW + " WON THE TOSS";
+                document.getElementById('tossBtns').classList.add('hidden');
+                document.getElementById('decisionBox').classList.remove('hidden');
+                playS(1000, 'sine', 0.2);
+            }, 3500);
+        }
+
+        function startMatch(d) {
+            batT = (d === 'Bat') ? tossW : (tossW === t1N ? t2N : t1N);
+            inn1T = batT;
+            document.getElementById('s2').classList.add('hidden');
+            document.getElementById('s3').classList.remove('hidden');
+            refresh();
+        }
+
+        function refresh() {
+            document.getElementById('currTeam').innerText = batT;
+            document.getElementById('runDisp').innerText = r;
+            document.getElementById('wktDisp').innerText = w;
+            let ov = Math.floor(b/6), bl = b%6;
+            document.getElementById('ovDisp').innerText = `${ov}.${bl}`;
+            let tO = (ov + bl/6);
+            document.getElementById('crrVal').innerText = tO > 0 ? (r / tO).toFixed(2) : "0.0";
+
+            if(inn === 2) {
+                document.getElementById('targetBar').classList.remove('hidden');
+                document.getElementById('targetVal').innerText = target;
+                let need = target - r, left = (mO * 6) - b;
+                document.getElementById('liveEq').innerText = `Need ${need < 0 ? 0 : need} in ${left < 0 ? 0 : left} Balls`;
+                document.getElementById('rrrVal').innerText = left > 0 ? (need / (left / 6)).toFixed(2) : "0.0";
+                if(r >= target) finish(batT + " WON!");
+                else if(ov >= mO || w >= 10) finish((batT===t1N?t2N:t1N) + " WON!");
+            } else {
+                if(ov >= mO || w >= 10) {
+                    target = r + 1;
+                    document.getElementById('keypad').classList.add('hidden');
+                    document.getElementById('nextBtn').classList.remove('hidden');
+                }
+            }
+
+            document.getElementById('timeline').innerHTML = curOver.map(x => `
+                <div class="min-w-[32px] h-[32px] rounded-full flex items-center justify-center font-900 text-[10px] border-2 border-white/5 
+                ${x==='W'?'bg-red-600':x===4?'bg-blue-600':x===6?'bg-purple-600':'bg-slate-800'}">${x}</div>
+            `).join('');
+        }
+
+        function hit(n) { 
+            r += n; b++; curOver.push(n); 
+            if(n>=4) playS(1000, 'square', 0.2); else playS(600, 'sine', 0.1);
+            if(b%6===0) saveOver();
+            refresh(); 
+        }
+        function wicket() { if(w < 10) { w++; b++; curOver.push('W'); playS(150, 'sawtooth', 0.4); if(b%6===0) saveOver(); refresh(); } }
+        function extra(t) { r += 1; curOver.push(t); playS(600, 'sine', 0.1); refresh(); }
+        
+        function saveOver() {
+            let ov = Math.floor(b/6);
+            const obj = {ov: ov, score: `${r}/${w}`, balls: [...curOver]};
+            if(inn === 1) inn1Data.push(obj); else inn2Data.push(obj);
+            curOver = [];
+        }
+
+        function init2ndInning() {
+            if(curOver.length > 0) saveOver();
+            batT = (inn1T === t1N) ? t2N : t1N;
+            inn=2; r=0; w=0; b=0; curOver=[];
+            document.getElementById('innTag').innerText = "INN 2";
+            document.getElementById('keypad').classList.remove('hidden');
+            document.getElementById('nextBtn').classList.add('hidden');
+            playS(800, 'square', 0.3);
+            refresh();
+        }
+
+        function undo() {
+            if(!curOver.length) return;
+            let l = curOver.pop();
+            if(l==='W') { w--; b--; } else if(l==='WD'||l==='NB') r--; else { r-=l; b--; }
+            refresh();
+        }
+
+        function toggleCard(s) {
+            document.getElementById('cardPanel').classList.toggle('hidden', !s);
+            if(s) {
+                document.getElementById('inn1Name').innerText = inn1T;
+                document.getElementById('inn1List').innerHTML = renderL(inn1Data);
+                if(inn===2) {
+                    document.getElementById('inn2Section').classList.remove('hidden');
+                    document.getElementById('inn2Name').innerText = batT;
+                    document.getElementById('inn2List').innerHTML = renderL(inn2Data);
+                }
+            }
+        }
+        function renderL(d) { return d.map(h => `<div class="bg-slate-900 p-4 rounded-2xl border border-slate-800 flex justify-between"><div><p class="text-xs opacity-50">OVER ${h.ov}</p><div class="flex gap-1 mt-1">${h.balls.map(x=>`<span class="w-6 h-6 bg-slate-800 rounded text-[9px] flex items-center justify-center">${x}</span>`).join('')}</div></div><b class="text-xl">${h.score}</b></div>`).reverse().join(''); }
+
+        function finish(m) {
+            confetti({ particleCount: 300, spread: 70, origin: { y: 0.6 } });
+            document.getElementById('winTitle').innerText = m;
+            document.getElementById('winOverlay').style.display = 'flex';
+            if(wakeLock) wakeLock.release();
+        }
+    </script>
+</body>
+</html>
